@@ -1,0 +1,32 @@
+#vault server config
+vault init	#init server and generate token and unseal key
+
+vault login	# with token
+
+vault auth enable approle
+
+path "transit/encrypt/dek_wrapped_key" {
+  capabilities = ["create", "update"]
+}
+path "transit/decrypt/dek_wrapped_key" {
+  capabilities = ["create", "update"]
+}
+
+vault policy write transit-policy transit-policy.hcl
+
+vault write auth/approle/role/vault-agent-role   policies="transit-policy"   secret_id_ttl=10m token_ttl=1h
+
+# 获取 Role ID
+vault read -field=role_id auth/approle/role/vault-agent-role/role-id > role_id
+
+# 生成一次性 Secret ID（使用响应封装增强安全性）
+vault write -f -field=secret_id auth/approle/role/vault-agent-role/secret-id > /home/cpy/minikube_test/vault/secret_id
+
+
+#Transit 引擎集成
+vault secrets enable transit
+vault write transit/keys/dek_wrapped_key type="aes256-gcm96"  # 创建 AES-GCM 加密密钥
+
+vault agent -config=agent-pro-config.hcl -log-level=trace
+
+vault token capabilities $(cat /home/cpy/.vault-short-token) transit/encrypt/dek_wrapped_key
